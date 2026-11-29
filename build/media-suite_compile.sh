@@ -465,7 +465,6 @@ if [[ $mpv = y ]] ||
     [[ $standalone = y ]] && _check+=(bin-video/fribidi.exe)
     [[ $ffmpeg = sharedlibs ]] && _check+=(bin-video/libfribidi-0.dll libfribidi.dll.a)
     if do_vcs "$SOURCE_REPO_FRIBIDI"; then
-        do_patch "https://raw.githubusercontent.com/m-ab-s/mabs-patches/master/fribidi/0001-bin-only-use-vendored-getopt-if-not-provided.patch" am
         extracommands=("-Ddocs=false" "-Dtests=false")
         [[ $standalone = n ]] && extracommands+=("-Dbin=false")
         [[ $ffmpeg = sharedlibs ]] && extracommands+=(--default-library=both)
@@ -1028,7 +1027,7 @@ _check=(bin-audio/ogg{enc,dec}.exe)
 _deps=(ogg.pc vorbis.pc)
 if [[ $standalone = y ]] && enabled libvorbis &&
     do_vcs "$SOURCE_REPO_VORBIS_TOOLS"; then
-    do_patch "https://raw.githubusercontent.com/m-ab-s/mabs-patches/master/vorbis-tools/0002-getopt-just-remove-it.patch" am
+    do_patch "https://raw.githubusercontent.com/m-ab-s/mabs-patches/master/vorbis-tools/0001-getopt-just-remove-it.patch" am
     do_autoreconf
     do_uninstall "${_check[@]}"
     extracommands=()
@@ -1127,7 +1126,6 @@ if [[ $standalone = y ]] && enabled libmp3lame; then
         do_patch "$_mingw_patches_lame/0006-dont-use-outdated-symbol-list.patch"
         do_patch "$_mingw_patches_lame/0008-skip-termcap.patch"
         do_patch "$_mingw_patches_lame/0010-frontend-utf8-id3v2-setters.patch"
-        do_patch "https://raw.githubusercontent.com/m-ab-s/mabs-patches/master/lame/0001-libmp3lame-vector-Makefile.am-Add-msse-to-fix-i686-c.patch"
         do_autoreconf
         do_separate_conf --enable-nasm
         do_make
@@ -1320,7 +1318,7 @@ if { { [[ $ffmpeg != no ]] &&
     do_vcs "$SOURCE_REPO_OPENAL"; then
     do_uninstall "${_check[@]}"
     do_patch "https://raw.githubusercontent.com/m-ab-s/mabs-patches/master/openal-soft/0001-CMake-Fix-issues-for-mingw-w64.patch" am
-    do_patch "https://raw.githubusercontent.com/m-ab-s/mabs-patches/master/openal-soft/0003-CMake-include-gsl-include-for-main-lib-too.patch" am
+    do_patch "https://raw.githubusercontent.com/m-ab-s/mabs-patches/master/openal-soft/0002-CMake-include-gsl-include-for-main-lib-too.patch" am
     CC=${CC/ccache /}.bat CXX=${CXX/ccache /}.bat \
         do_cmakeinstall -DLIBTYPE=STATIC -DALSOFT_UTILS=OFF -DALSOFT_EXAMPLES=OFF -DALSOFT_ENABLE_MODULES=OFF \
             -DCMAKE_CXX_SCAN_FOR_MODULES=OFF
@@ -1597,7 +1595,7 @@ if { [[ $other265 = y ]] || { [[ $ffmpeg != no ]] && enabled libkvazaar; }; } &&
     extracommands=(-DBUILD_KVAZAAR_BINARY=OFF)
     [[ $standalone = y || $other265 = y ]] && extracommands=(-DBUILD_KVAZAAR_BINARY=ON)
     CFLAGS+=" -fno-asynchronous-unwind-tables" \
-        do_cmakeinstall video -DBUILD_TESTS=OFF -DGIT_SUBMODULE=OFF -DKVZ_BIT_DEPTHS=10 "${extracommands[@]}"
+        do_cmakeinstall video -DBUILD_TESTS=OFF -DGIT_SUBMODULE=OFF "${extracommands[@]}"
     grep_or_sed pthread "$LOCALDESTDIR/lib/pkgconfig/kvazaar.pc" 's/^Libs.private:.*/& -lpthread/'
     grep_or_sed 'KVZ_STATIC_LIB' "$LOCALDESTDIR/lib/pkgconfig/kvazaar.pc" \
     '/^Cflags:/a Cflags.private: -DKVZ_STATIC_LIB'
@@ -1625,7 +1623,6 @@ if { [[ $ffmpeg != no ]] &&
         do_patch "$_mingw_patches_sdl2compat/0003-Enable-static-library-support-for-Windows.patch" am
         do_patch "$_mingw_patches_sdl2compat/0004-Make-static-library-really-static-for-MinGW.patch" am
         do_patch "$_mingw_patches_sdl2compat/0001-just-build-normal.patch"
-        do_patch "$_mingw_patches_sdl2compat/0005-SDL_config_windows.h-Define-HAVE_LIBC-for-MinGW.patch"
         do_uninstall include/SDL2 lib/cmake/SDL2 bin/sdl2-config sdl2.pc \
             libSDL2{,_test,main}.la libSDL2_test.a "${_check[@]}"
         do_cmakeinstall -DUNIX=OFF -DSDL2COMPAT_TESTS=OFF -DSDL2COMPAT_STATIC=ON
@@ -3072,9 +3069,9 @@ if [[ $vlc == y ]]; then
     _check=("$DXSDK_DIR/fxc2.exe" "$DXSDK_DIR/d3dcompiler_47.dll")
     if do_vcs "https://github.com/mozilla/fxc2.git"; then
         do_uninstall "${_check[@]}"
-        do_patch "https://code.videolan.org/videolan/vlc/-/raw/master/contrib/src/fxc2/0001-make-Vn-argument-as-optional-and-provide-default-var.patch" am
-        do_patch "https://code.videolan.org/videolan/vlc/-/raw/master/contrib/src/fxc2/0002-accept-windows-style-flags-and-splitted-argument-val.patch" am
-        do_patch "https://code.videolan.org/videolan/vlc/-/raw/master/contrib/src/fxc2/0004-Revert-Fix-narrowing-conversion-from-int-to-BYTE.patch" am
+        do_patch "https://raw.githubusercontent.com/m-ab-s/mabs-patches/master/fxc2/0001-make-Vn-argument-as-optional-and-provide-default-var.patch" am
+        do_patch "https://raw.githubusercontent.com/m-ab-s/mabs-patches/master/fxc2/0002-accept-windows-style-flags-and-splitted-argument-val.patch" am
+        do_patch "https://raw.githubusercontent.com/m-ab-s/mabs-patches/master/fxc2/0003-Revert-Fix-narrowing-conversion-from-int-to-BYTE.patch" am
         $CXX $CFLAGS -static -static-libgcc -static-libstdc++ -o "$DXSDK_DIR/fxc2.exe" fxc2.cpp -ld3dcompiler $LDFLAGS
         cp -f "dll/d3dcompiler_47.dll" "$DXSDK_DIR/d3dcompiler_47.dll"
         do_checkIfExist
@@ -3110,10 +3107,10 @@ if [[ $vlc == y ]]; then
         do_uninstall include/QtCore share/mkspecs "${_check[@]}"
         # Enable ccache on !unix and use cygpath to fix certain issues
         do_patch "https://raw.githubusercontent.com/m-ab-s/mabs-patches/master/qtbase/0001-qtbase-mabs.patch" am
-        do_patch "https://code.videolan.org/videolan/vlc/-/raw/master/contrib/src/qt/0003-allow-cross-compilation-of-angle-with-wine.patch" am
+        do_patch "https://raw.githubusercontent.com/m-ab-s/mabs-patches/master/qtbase/0002-allow-cross-compilation-of-angle-with-wine.patch" am
         do_patch "https://raw.githubusercontent.com/m-ab-s/mabs-patches/master/qtbase/0003-Remove-wine-prefix-before-fxc2.patch" am
-        do_patch "https://code.videolan.org/videolan/vlc/-/raw/master/contrib/src/qt/0006-ANGLE-don-t-use-msvc-intrinsics-when-crosscompiling-.patch" am
-        do_patch "https://code.videolan.org/videolan/vlc/-/raw/master/contrib/src/qt/0009-Add-KHRONOS_STATIC-to-allow-static-linking-on-Windows.patch" am
+        do_patch "https://raw.githubusercontent.com/m-ab-s/mabs-patches/master/qtbase/0004-ANGLE-don-t-use-msvc-intrinsics-when-crosscompiling-.patch" am
+        do_patch "https://raw.githubusercontent.com/m-ab-s/mabs-patches/master/qtbase/0005-Add-KHRONOS_STATIC-to-allow-static-linking-on-Window.patch" am
         do_patch "https://raw.githubusercontent.com/m-ab-s/mabs-patches/master/qtbase/0006-qt_module.prf-don-t-create-libtool-if-not-unix.patch" am
         do_patch "https://raw.githubusercontent.com/m-ab-s/mabs-patches/master/qtbase/0007-qmake-Patch-win32-g-for-static-builds.patch" am
         cp -f src/3rdparty/angle/src/libANGLE/{,libANGLE}Debug.cpp
@@ -3283,16 +3280,8 @@ EOF
         do_uninstall bin/plugins lib/vlc "${_check[@]}"
         _mabs_vlc=https://raw.githubusercontent.com/m-ab-s/mabs-patches/master/vlc
         do_patch "https://code.videolan.org/videolan/vlc/-/merge_requests/155.patch" am
-        do_patch "$_mabs_vlc/0001-modules-access-srt-Use-srt_create_socket-instead-of-.patch" am
-        do_patch "$_mabs_vlc/0002-modules-codec-libass-Use-ass_set_pixel_aspect-instea.patch" am
-        do_patch "$_mabs_vlc/0003-Use-libdir-for-plugins-on-msys2.patch" am
-        do_patch "$_mabs_vlc/0004-include-vlc_fixups.h-fix-iovec-is-redefined-errors.patch" am
-        do_patch "$_mabs_vlc/0005-include-vlc_common.h-fix-snprintf-and-vsnprintf-rede.patch" am
-        do_patch "$_mabs_vlc/0006-configure.ac-check-if-_WIN32_IE-is-already-defined.patch" am
-        do_patch "$_mabs_vlc/0007-modules-stream_out-rtp-don-t-redefine-E-defines.patch" am
-        do_patch "$_mabs_vlc/0008-include-vlc_codecs.h-don-t-redefine-WAVE_FORMAT_PCM.patch" am
-        do_patch "$_mabs_vlc/0009-modules-audio_filter-channel_mixer-spatialaudio-add-.patch" am
-        do_patch "$_mabs_vlc/0010-modules-access_output-don-t-put-lgpg-error-for-liveh.patch" am
+        do_patch "$_mabs_vlc/0001-Use-libdir-for-plugins-on-msys2.patch" am
+        do_patch "$_mabs_vlc/0002-include-vlc_fixups.h-fix-iovec-is-redefined-errors.patch" am
 
         do_autoreconf
         # All of the disabled are because of multiple issues both on the installed libs and on vlc's side.
