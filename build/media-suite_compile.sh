@@ -1139,7 +1139,7 @@ _check=(libgme.{a,pc})
 if [[ $ffmpeg != no ]] && enabled libgme &&
     do_vcs "$SOURCE_REPO_LIBGME"; then
     do_uninstall include/gme "${_check[@]}"
-    do_cmakeinstall -DENABLE_UBSAN=OFF
+    do_cmakeinstall -DENABLE_UBSAN=OFF -DGME_BUILD_EXAMPLES=OFF
     grep_and_sed '-lz' "$LOCALDESTDIR/lib/pkgconfig/libgme.pc" \
         '/Version:/a\
 Requires: zlib
@@ -1623,12 +1623,10 @@ if { [[ $ffmpeg != no ]] &&
         do_patch "$_mingw_patches_sdl2compat/0003-Enable-static-library-support-for-Windows.patch" am
         do_patch "$_mingw_patches_sdl2compat/0004-Make-static-library-really-static-for-MinGW.patch" am
         do_patch "$_mingw_patches_sdl2compat/0001-just-build-normal.patch"
+        grep_and_sed 'set\(installed_targets SDL2\)' CMakeLists.txt 's/set\(installed_targets SDL2\)/set(installed_targets)/'
         do_uninstall include/SDL2 lib/cmake/SDL2 bin/sdl2-config sdl2.pc \
             libSDL2{,_test,main}.la libSDL2_test.a "${_check[@]}"
         do_cmakeinstall -DUNIX=OFF -DSDL2COMPAT_TESTS=OFF -DSDL2COMPAT_STATIC=ON
-        # there's no option to disable building the shared library, so delete them manually
-        [[ -f "$LOCALDESTDIR"/lib/libSDL2.dll.a ]] && rm -f "$LOCALDESTDIR"/lib/libSDL2.dll.a
-        [[ -f "$LOCALDESTDIR"/bin/SDL2.dll ]] && rm -f "$LOCALDESTDIR"/bin/SDL2.dll
         do_checkIfExist
         unset _mingw_patches_sdl2compat
     fi
@@ -1789,6 +1787,11 @@ fi
 _check=(liblcevc_dec_api.a lcevc_dec.pc LCEVC/lcevc_dec.h)
 if [[ $ffmpeg != no ]] && enabled liblcevc-dec &&
     do_vcs "$SOURCE_REPO_LCEVCDEC"; then
+    if [[ $CC =~ clang ]]; then
+        grep_or_sed errno.h src/common/include/LCEVC/common/detail/threads_win32.h \
+            '/common\/platform\.h/ a\#include <errno.h>'
+        grep_or_sed cstdlib src/api_utility/src/picture_layout.cpp '/<cassert>/ a\#include <cstdlib>'
+    fi
     do_uninstall include/LCEVC "${_check[@]}"
     do_cmakeinstall -DVN_SDK_{TRACING,METRICS,DIAGNOSTICS_ASYNC}=OFF
     do_checkIfExist
