@@ -356,9 +356,9 @@ if [[ $ffmpeg != no ]] && enabled libastcenc; then
         # astc-encoder has no install target when only the static core is enabled.
         do_install "Source/astcenc.h" include/astc/astcenc/
         do_cmake builddir=astcenc -DASTCENC_CLI=OFF -DASTCENC_SHAREDLIB=OFF \
-            -DASTCENC_ISA_SSE2=ON -DASTCENC_WERROR=OFF
+            -DASTCENC_ISA_SSE41=ON -DASTCENC_WERROR=OFF
         do_ninja
-        do_install "Source/libastcenc-sse2-static.a" libastcenc.a
+        do_install "Source/libastcenc-sse4.1-static.a" libastcenc.a
         do_checkIfExist
     fi
 fi
@@ -1249,20 +1249,16 @@ if enabled libflite && do_vcs "$SOURCE_REPO_FLITE"; then
     do_checkIfExist
 fi
 
-_check=(libshine.{,l}a shine.pc shine/layer3.h)
+_check=(libshine.{,l}a shine.pc shine/shine.h)
 [[ $standalone = y ]] && _check+=(bin-audio/shineenc.exe)
 if enabled libshine && do_vcs "$SOURCE_REPO_SHINE"; then
     do_uninstall "${_check[@]}"
-    [[ $standalone = n ]] && sed -i '/bin_PROGRAMS/,+4d' Makefile.am
-    # fix out-of-root build
-    # shellcheck disable=SC2016
-    sed -ri -e 's;(libshine.sym)$;$(srcdir)/\1;' \
-        -e '/libshine_la_HEADERS/{s;(src/lib);$(srcdir)/\1;}' \
-        -e '/shineenc_CFLAGS/{s;(src/lib);$(srcdir)/\1;}' Makefile.am
-    [[ ! -f configure ]] || rm configure
     do_autoreconf
-    do_separate_confmakeinstall audio
+    extracommands=(--disable-wasm)
+    [[ $standalone = n ]] && extracommands+=(--disable-shineenc)
+    do_separate_confmakeinstall audio "${extracommands[@]}"
     do_checkIfExist
+    unset extracommands
 fi
 
 _check=(openal.pc libopenal.a)
