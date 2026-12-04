@@ -269,11 +269,9 @@ For information about the compiler environment see the wiki, there you also have
         - minizip, miniunzip (git)
     - zlib (Chromium fork, git)
         - minizip, minigzip (git)
-    - zlib (Cloudflare fork, git)
-        - minigzip (git)
     - zlib-ng (git)
         - minizip, minigzip (minizip-ng, git)
-    - zlib-rs (git)
+    - zlib-rs (git) [Unstable, known issues]
 
 --------
 

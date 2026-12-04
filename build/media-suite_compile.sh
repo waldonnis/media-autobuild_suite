@@ -155,7 +155,7 @@ if [[ $libavif = y ]] || [[ $dovitool = y ]] || [[ $zlib = rs ]] || enabled libr
 fi
 
 _check=(libz.a zlib.pc)
-_zlib_uninstall=(lib/cmake/{zlib,minizip} z{conf,lib,lib_name_mangling}.h include/minizip libminizip.{,l}a minizip.pc)
+_zlib_uninstall=(lib/cmake/{zlib,minizip} z{conf,lib,lib_name_mangling}.h chromeconf.h include/minizip libzs.a libminizip.{,l,s}a minizip.pc)
 if [[ $zlib = n ]]; then
     # uninstall existing zlib files, if the user switched from building zlib to using the msys2 package
     do_uninstall "${_check[@]}" "${_zlib_uninstall[@]}"
@@ -165,89 +165,66 @@ else
     if [[ $zlib = y ]]; then
         [[ $standalone = y ]] && _check+=(bin-global/mini{,un}zip.exe)
         if do_vcs "$SOURCE_REPO_ZLIB"; then
-            do_uninstall "${_check[@]}" "${_zlib_uninstall[@]}"
-            sed -i 's; -L${sharedlibdir};;' zlib.pc.in
-            do_cmakeinstall -DZLIB_BUILD_{TESTING,SHARED}=OFF -DZLIB_INSTALL_COMPAT_DLL=OFF
+            zlib_patches=https://raw.githubusercontent.com/msys2/MINGW-packages/master/mingw-w64-zlib
+            do_patch "$zlib_patches/01-no-extra-suffix-for-static-library.patch"
+            extracommands=()
             if [[ $standalone = y ]]; then
-                cd_safe ../contrib/minizip
-                sed -i 's/Libs.private.*/& -lbz2/' minizip.pc.in
-                do_autoreconf
-                CFLAGS+=" -DHAVE_BZIP2" do_separate_confmakeinstall global --enable-demos LIBS="-lbz2"
+                do_pacman_install bzip2
+                do_patch "$zlib_patches/08-Add-bzip2-library-to-pkg-config-file.patch"
+                sed -Ei 's/(OUTPUT_NAME mini(un)?zip)static\)/\1)/' contrib/minizip/CMakeLists.txt
+                extracommands=(global -DZLIB_BUILD_MINIZIP=ON -DMINIZIP_ENABLE_BZIP2=ON)
             fi
-            [[ -f "$LOCALDESTDIR"/lib/libzs.a ]] && mv -f "$LOCALDESTDIR"/lib/libz{s,}.a
+            do_uninstall "${_check[@]}" "${_zlib_uninstall[@]}"
+            do_cmakeinstall "${extracommands[@]}" -DZLIB_BUILD_{TESTING,SHARED}=OFF
             do_checkIfExist
+            unset zlib_patches extracommands
         fi
     elif [[ $zlib = chromium ]]; then
         [[ $standalone = y ]] && _check+=(bin-global/mini{,g}zip.exe)
         if do_vcs "$SOURCE_REPO_ZLIBCHROMIUM"; then
+            do_patch "https://raw.githubusercontent.com/m-ab-s/mabs-patches/master/zlib-chromium/0001-CMake-fix-standalone-static-builds-on-MinGW.patch"
             do_uninstall "${_check[@]}" "${_zlib_uninstall[@]}"
             extracommands=()
             [[ $standalone = y ]] && extracommands=(-DBUILD_MINIZIP_BIN=YES -DBUILD_MINIGZIP=YES)
-            # these macros are for some reason not set, even though they should be according to CMakeLists.txt
-            zlib_macros="-DINFLATE_CHUNK_SIMD_SSE2 -DADLER32_SIMD_SSSE3 -DINFLATE_CHUNK_READ_64LE -DCRC32_SIMD_SSE42_PCLMUL -DDEFLATE_SLIDE_HASH_SSE2 -D_LARGEFILE64_SOURCE=1 -DX86_WINDOWS"
-            sed -i 's; -L${sharedlibdir};;' zlib.pc.cmakein
-            # add missing header and source files needed for compilation, force all executables to link with static zlib, and name libraries correctly with -DUNIX=OFF
-            sed -e 's;ioapi.h;ioapi.h contrib/minizip/iowin32.c contrib/minizip/iowin32.h;' \
-                -e 's;\(target.*\) zlib);\1 zlibstatic);' -e 's;BUILD_SHARED_LIBS AND WIN32;MINGW;' \
-                -e 's;zlib PROPERTIES SUFFIX "1.dll";zlib zlibstatic PROPERTIES OUTPUT_NAME z;' \
-                -e 's/${zlib_static_suffix}//' \
-                -e 's/zlib.h)/zlib.h chromeconf.h)/' \
-                -i CMakeLists.txt
-            sed -i 's|#include "chromeconf.h"||' zconf.h
-            grep_or_sed 'string.h' contrib/bench/zlib_bench.cc 's/#include <stdlib.h>/#include <stdlib.h>\n#include <string.h>/'
-            # the win32 dir is missing, so copy the folder from original zlib
-            do_wget -c -r -q "https://github.com/madler/zlib/archive/refs/heads/develop.tar.gz"
-            tar --strip-components=1 -xzf develop.tar.gz zlib-develop/win32
-            do_cmakeinstall -DUNIX=OFF -DINSTALL_PKGCONFIG_DIR="${LOCALDESTDIR}/lib/pkgconfig" \
-                -DUSE_ZLIB_RABIN_KARP_HASH=ON -DENABLE_SIMD_OPTIMIZATIONS=ON \
-                -DCMAKE_C_FLAGS="${CFLAGS} ${zlib_macros} -msse4.2 -mpclmul" "${extracommands[@]}"
+            do_cmakeinstall -DZLIB_BUILD_SHARED=OFF -DZLIB_BUILD_STATIC=ON \
+                -DUSE_ZLIB_RABIN_KARP_HASH=ON -DENABLE_SIMD_OPTIMIZATIONS=ON "${extracommands[@]}"
             [[ $standalone = y ]] && do_install minizip_bin.exe bin-global/minizip.exe &&
                 do_install minigzip_bin.exe bin-global/minigzip.exe
-            # there's no option to disable building the shared library, so delete them manually
-            [[ -f "$LOCALDESTDIR"/lib/libz.dll.a ]] && rm -f "$LOCALDESTDIR"/lib/libz.dll.a
-            [[ -f "$LOCALDESTDIR"/bin/libz.dll ]] && rm -f "$LOCALDESTDIR"/bin/libz.dll
             do_checkIfExist
             unset extracommands
-        fi
-    elif [[ $zlib = cloudflare ]]; then
-        [[ $standalone = y ]] && _check+=(bin-global/minigzip.exe)
-        if do_vcs "$SOURCE_REPO_ZLIBCLOUDFLARE"; then
-            do_uninstall "${_check[@]}" "${_zlib_uninstall[@]}"
-            extracommands=()
-            [[ $standalone = y ]] && extracommands=(-DBUILD_EXAMPLES=YES)
-            sed -i 's; -L${sharedlibdir};;' zlib.pc.in
-            do_cmakeinstall -DCMAKE_POLICY_VERSION_MINIMUM=3.5 "${extracommands[@]}"
-            [[ $standalone = y ]] && do_install minigzip.exe bin-global/
-            do_checkIfExist
-            unset extracommands
-        fi
-        if enabled zlib; then
-            do_addOption --extra-cflags=-Wno-error=incompatible-pointer-types
         fi
     elif [[ $zlib = ng ]]; then
         [[ $standalone = y ]] && _check+=(bin-global/mini{,g}zip.exe)
         if do_vcs "$SOURCE_REPO_ZLIBNG"; then
             do_uninstall "${_check[@]}" "${_zlib_uninstall[@]}"
-            do_cmakeinstall global -DZLIB_COMPAT=ON -DWITH_GTEST=OFF -DZLIB_ENABLE_TESTS=OFF
+            do_cmakeinstall global -DZLIB_COMPAT=ON -DBUILD_TESTING=OFF
             if [[ $standalone = y ]] &&
                 do_vcs "$SOURCE_REPO_MINIZIPNG"; then
                 do_cmake_targets_error_to_warning zstd
-                do_cmakeinstall global -DMZ_BUILD_TESTS=ON
+                do_cmakeinstall global -DMZ_BUILD_TESTS=ON -DMZ_OPENSSL=OFF
             fi
             do_checkIfExist
         fi
     elif [[ $zlib = rs ]]; then
         if do_vcs "$SOURCE_REPO_ZLIBRS"; then
-            do_uninstall "${_check[@]}" "${_zlib_uninstall[@]}"
             cd_safe libz-rs-sys-cdylib
             # edit package metadata and library name to match zlib
-            sed -e 's;libz_rs;libz;' -e 's;z_rs;z;' -i Cargo.toml
+            sed -e 's;libz_rs;libz;' -e 's;z_rs;z;' \
+                -e '/^\[package\.metadata\.capi\.header\]$/a subdirectory = ""' -i Cargo.toml
+            # gzprintf and gzvprintf require the upstream gzprintf feature and nightly Rust.
+            # Upstream declares gzopen_w in zlib.h but has yet to implement it on Windows.
             PKG_CONFIG="$LOCALDESTDIR/bin/ab-pkg-config-static.bat" \
                 log "rust.capi" cargo capi build \
                 --release --jobs "$cpuCount" --prefix="$LOCALDESTDIR" -F gz
-            do_install "target/$CARCH-pc-windows-gnu$rust_target_suffix/release/libz.a" libz.a
-            do_install "target/$CARCH-pc-windows-gnu$rust_target_suffix/release/libz.pc" zlib.pc
+            zlib_rs_output="target/$CARCH-pc-windows-gnu$rust_target_suffix/release"
+            zlib_rs_include=../libz-rs-sys/include
+            do_uninstall "${_check[@]}" "${_zlib_uninstall[@]}"
+            do_install "$zlib_rs_output/libz.a" libz.a
+            do_install "$zlib_rs_output/libz.pc" zlib.pc
+            do_install "$zlib_rs_include/zlib.h" zlib.h
+            do_install "$zlib_rs_include/zconf.h" zconf.h
             do_checkIfExist
+            unset zlib_rs_output zlib_rs_include
         fi
     fi
 fi
@@ -386,7 +363,7 @@ if [[ $ffmpeg != no ]] && enabled libastcenc; then
     fi
 fi
 
-_check=(aribcaption/aribcaption.h libaribcaption.{a,pc})
+_check=(libaribcaption.{a,pc} aribcaption/aribcaption.h)
 if [[ $ffmpeg != no ]] && enabled libaribcaption &&
     do_vcs "$SOURCE_REPO_ARIBCAPTION"; then
     do_uninstall include/aribcaption lib/cmake/aribcaption "${_check[@]}"
@@ -473,7 +450,7 @@ if [[ $mpv = y || $vlc = y ]] ||
         unset extracommands
     fi
 
-    _check=(ass/ass{,_types}.h libass.{a,pc})
+    _check=(libass.{a,pc} ass/ass{,_types}.h)
     _deps=(lib{freetype,fontconfig,harfbuzz,fribidi}.a)
     [[ $ffmpeg = sharedlibs ]] && _check+=(bin-video/libass-9.dll libass.dll.a)
     if do_vcs "$SOURCE_REPO_LIBASS"; then
@@ -539,7 +516,7 @@ if [[ $curl = openssl ]] || { [[ $ffmpeg != no ]] && enabled openssl; }; then
 fi
 hide_libressl -R
 if [[ $curl = libressl ]] || { [[ $ffmpeg != no ]] && enabled libtls; }; then
-    _check=(tls.h lib{crypto,ssl,tls}.{pc,{,l}a} openssl.pc)
+    _check=(lib{crypto,ssl,tls}.{{,l}a,pc} openssl.pc tls.h)
     [[ $standalone = y ]] && _check+=(bin-global/openssl.exe)
     if do_vcs "$SOURCE_REPO_LIBRESSL" libressl; then
         do_uninstall etc/ssl include/openssl "${_check[@]}"
@@ -588,7 +565,7 @@ fi
 
 if [[ $mediainfo = y || $bmx = y || $curl != n || $cyanrip = y ]]; then
     do_pacman_install brotli nghttp2
-    _check=(curl/curl.h libcurl.{a,pc})
+    _check=(libcurl.{a,pc} curl/curl.h)
     case $curl in
     libressl) _deps=(libssl.a) ;;
     openssl) _deps=("$MINGW_PREFIX/lib/libssl.a") ;;
@@ -798,30 +775,6 @@ fi
 if { [[ $ffmpeg != no || $standalone = y ]] && enabled libtesseract; } ||
     ! mpv_disabled libarchive; then
     do_pacman_install libarchive
-    # need to fixup libarchive.pc
-    grep_and_sed libiconv.dll.a "$MINGW_PREFIX/lib/pkgconfig/libarchive.pc" \
-        '/Libs/{
-            s| -L'"${MINGW_PREFIX}"'/lib||g
-            s|'"${MINGW_PREFIX}"'/lib/lib(.+)\.dll\.a|-l\1|g
-        }'
-    grep_or_sed ws2_32 "$MINGW_PREFIX/lib/pkgconfig/libarchive.pc" 's;Libs.private:.*;& -lws2_32;g'
-    grep_or_sed crypt32 "$MINGW_PREFIX/lib/pkgconfig/libarchive.pc" 's;Libs.private:.*;& -lcrypt32;g'
-    # Replace the manual -l flags with proper requirements
-    grep_and_sed '-lz([[:space:]]+|$)' "$MINGW_PREFIX/lib/pkgconfig/libarchive.pc"  's;[[:space:]]+-lz([[:space:]]+|$); ;g;s;Requires.private:.*;& zlib;g'
-    grep_and_sed '-lbz2 ' "$MINGW_PREFIX/lib/pkgconfig/libarchive.pc"  's;[[:space:]]+-lbz2([[:space:]]+|$); ;g;s;Requires.private:.*;& bzip2;g'
-    grep_and_sed '-llzma ' "$MINGW_PREFIX/lib/pkgconfig/libarchive.pc"  's;[[:space:]]+-llzma([[:space:]]+|$); ;g;s;Requires.private:.*;& liblzma;g'
-    grep_and_sed '-lb2 ' "$MINGW_PREFIX/lib/pkgconfig/libarchive.pc"  's;[[:space:]]+-lb2([[:space:]]+|$); ;g;s;Requires.private:.*;& libb2;g'
-    grep_and_sed '-llz4 ' "$MINGW_PREFIX/lib/pkgconfig/libarchive.pc"  's;[[:space:]]+-llz4([[:space:]]+|$); ;g;s;Requires.private:.*;& liblz4;g'
-    grep_and_sed '-lzstd ' "$MINGW_PREFIX/lib/pkgconfig/libarchive.pc"  's;[[:space:]]+-lzstd([[:space:]]+|$); ;g;s;Requires.private:.*;& libzstd;g'
-    grep_and_sed '-lcrypto ' "$MINGW_PREFIX/lib/pkgconfig/libarchive.pc"  's;[[:space:]]+-lcrypto([[:space:]]+|$); ;g;s;Requires.private:.*;& libcrypto;g'
-    grep_and_sed '-liconv ' "$MINGW_PREFIX/lib/pkgconfig/libarchive.pc"  's;[[:space:]]+-liconv([[:space:]]+|$); ;g;s;Requires.private:.*;& iconv;g'
-    grep_and_sed '-lexpat ' "$MINGW_PREFIX/lib/pkgconfig/libarchive.pc"  's;[[:space:]]+-lexpat([[:space:]]+|$); ;g;s;Requires.private:.*;& expat;g'
-    grep_and_sed '-lpcre2-posix ' "$MINGW_PREFIX/lib/pkgconfig/libarchive.pc"  's;[[:space:]]+-lpcre2-posix([[:space:]]+|$); ;g;s;Requires.private:.*;& libpcre2-posix;g'
-    grep_and_sed '-lssl' "$MINGW_PREFIX/lib/pkgconfig/libarchive.pc"  's;[[:space:]]+-lssl([[:space:]]+|$); ;g;s;Requires.private:.*;& libssl;g'
-    sed -Ei 's;[[:space:]]+; ;g' "$MINGW_PREFIX/lib/pkgconfig/libarchive.pc"
-
-    # Fixup some __imp_zlib related symbols, but in libz.a.
-    fix_impsyms "$MINGW_PREFIX/lib/libarchive.a" libarchive
 fi
 
 if [[ $ffmpeg != no || $standalone = y ]] && enabled libtesseract; then
@@ -875,7 +828,7 @@ if { { [[ $ffmpeg != no ]] && enabled librubberband; } ||
     do_checkIfExist
 fi
 
-_check=(zimg{.h,++.hpp} libzimg.{,l}a zimg.pc)
+_check=(libzimg.{,l}a zimg.pc zimg{.h,++.hpp})
 if [[ $ffmpeg != no ]] && enabled libzimg &&
     do_vcs "$SOURCE_REPO_ZIMG"; then
     do_git_submodule
@@ -886,7 +839,7 @@ if [[ $ffmpeg != no ]] && enabled libzimg &&
     do_checkIfExist
 fi
 
-_check=(svt-jpegxs/SvtJpegxs{,Dec,Enc}.h libSvtJpegxs.a SvtJpegxs.pc)
+_check=(libSvtJpegxs.a SvtJpegxs.pc svt-jpegxs/SvtJpegxs{,Dec,Enc}.h)
 [[ $standalone = y ]] && _check+=(bin-global/SvtJpegxs{De,En}cApp.exe)
 if [[ $ffmpeg != no ]] && enabled libsvtjpegxs &&
     do_vcs "$SOURCE_REPO_SVTJXS"; then
@@ -920,7 +873,7 @@ if [[ $ffmpeg != no || $sox != n ]]; then
     fi
 fi
 
-_check=(ilbc.h libilbc.{a,pc})
+_check=(libilbc.{a,pc} ilbc.h)
 if [[ $ffmpeg != no ]] && enabled libilbc &&
     do_vcs "$SOURCE_REPO_LIBILBC"; then
     do_git_submodule
@@ -1052,7 +1005,7 @@ if [[ $standalone = y ]] && enabled libopus; then
     do_pacman_install openssl
     hide_libressl
     do_pacman_remove opusfile
-    _check=(opus/opusfile.h libopus{file,url}.{,l}a opus{file,url}.pc)
+    _check=(libopus{file,url}.{,l}a opus{file,url}.pc opus/opusfile.h)
     _deps=(ogg.pc opus.pc "$MINGW_PREFIX"/lib/pkgconfig/libssl.pc)
     if do_vcs "$SOURCE_REPO_OPUSFILE"; then
         do_uninstall "${_check[@]}"
@@ -1063,7 +1016,7 @@ if [[ $standalone = y ]] && enabled libopus; then
         do_checkIfExist
     fi
 
-    _check=(opus/opusenc.h libopusenc.{pc,{,l}a})
+    _check=(libopusenc.{{,l}a,pc} opus/opusenc.h)
     _deps=(opus.pc)
     if do_vcs "$SOURCE_REPO_LIBOPUSENC"; then
         do_uninstall "${_check[@]}"
@@ -1084,7 +1037,7 @@ if [[ $standalone = y ]] && enabled libopus; then
     hide_libressl -R
 fi
 
-_check=(soxr.h libsoxr.a)
+_check=(libsoxr.a soxr.h)
 if [[ $ffmpeg != no ]] && enabled libsoxr &&
     do_vcs "$SOURCE_REPO_LIBSOXR" libsoxr; then
     do_uninstall "${_check[@]}"
@@ -1296,7 +1249,7 @@ if enabled libflite && do_vcs "$SOURCE_REPO_FLITE"; then
     do_checkIfExist
 fi
 
-_check=(shine/layer3.h libshine.{,l}a shine.pc)
+_check=(libshine.{,l}a shine.pc shine/layer3.h)
 [[ $standalone = y ]] && _check+=(bin-audio/shineenc.exe)
 if enabled libshine && do_vcs "$SOURCE_REPO_SHINE"; then
     do_uninstall "${_check[@]}"
@@ -1481,7 +1434,7 @@ if { [[ $aom = y ]] || [[ $libavif = y ]] || { [[ $ffmpeg != no ]] && enabled li
     unset extracommands
 fi
 
-_check=(dav1d/dav1d.h dav1d.pc libdav1d.a)
+_check=(libdav1d.a dav1d.pc dav1d/dav1d.h)
 [[ $standalone = y ]] && _check+=(bin-video/dav1d.exe)
 if { [[ $dav1d = y ]] || [[ $libavif = y ]] || [[ $vlc = y ]] || { [[ $ffmpeg != no ]] && enabled libdav1d; }; } &&
     do_vcs "$SOURCE_REPO_DAV1D"; then
@@ -1872,7 +1825,7 @@ if [[ $ffmpeg != no ]] && enabled libvidstab; then
     fi
 fi
 
-_check=(libzvbi.{h,{,l}a} zvbi-0.2.pc)
+_check=(libzvbi.{,l}a zvbi-0.2.pc libzvbi.h)
 if [[ $ffmpeg != no ]] && enabled libzvbi &&
     do_vcs "$SOURCE_REPO_ZVBI"; then
     do_uninstall "${_check[@]}" zvbi-0.2.pc
@@ -1886,7 +1839,7 @@ if [[ $ffmpeg != no ]] && enabled libzvbi &&
 fi
 
 if [[ $ffmpeg != no ]] && enabled_any frei0r ladspa; then
-    _check=(frei0r.{h,pc})
+    _check=(frei0r.{pc,h})
     if do_vcs "$SOURCE_REPO_FREI0R"; then
         do_uninstall lib/frei0r-1 "${_check[@]}"
         do_pacman_install gavl
@@ -1963,7 +1916,7 @@ fi
 
 if [[ $x264 != no ]] ||
     { [[ $ffmpeg != no ]] && enabled libx264; }; then
-    _check=(x264{,_config}.h libx264.a x264.pc)
+    _check=(libx264.a x264.pc x264{,_config}.h)
     [[ $standalone = y || $av1an = y ]] && _check+=(bin-video/x264.exe)
     _bitdepth=$(get_api_version x264_config.h BIT_DEPTH)
     if do_vcs "$SOURCE_REPO_X264" ||
@@ -2050,7 +2003,7 @@ if [[ $x264 != no ]] ||
             extracommands+=(--disable-cli)
         fi
 
-        _check=(x264{,_config}.h x264.pc)
+        _check=(x264.pc x264{,_config}.h)
         [[ $standalone = y || $av1an = y ]] && _check+=(bin-video/x264.exe)
         [[ -f config.h ]] && log "distclean" make distclean
 
@@ -2087,7 +2040,7 @@ else
     pc_exists x264 || do_removeOption --enable-libx264
 fi
 
-_check=(x265{,_config}.h libx265.a x265.pc)
+_check=(libx265.a x265.pc x265{,_config}.h)
 [[ $standalone = y || $av1an = y ]] && _check+=(bin-video/x265.exe)
 if { [[ $x265 != n ]] || { [[ $ffmpeg != no ]] && enabled libx265; }; } &&
     do_vcs "$SOURCE_REPO_X265"; then
@@ -2169,7 +2122,7 @@ else
 fi
 pc_exists x265 && sed -i 's|-lmingwex||g' "$(file_installed x265.pc)"
 
-_check=(xvid.h libxvidcore.a bin-video/xvid_encraw.exe)
+_check=(libxvidcore.a bin-video/xvid_encraw.exe xvid.h)
 if enabled libxvid && [[ $standalone = y ]] &&
     do_vcs "$SOURCE_REPO_XVID"; then
     do_pacman_install yasm
@@ -2190,7 +2143,7 @@ if enabled libxvid && [[ $standalone = y ]] &&
     do_checkIfExist
 fi
 
-_check=(ffnvcodec/nvEncodeAPI.h ffnvcodec.pc)
+_check=(ffnvcodec.pc ffnvcodec/nvEncodeAPI.h)
 if [[ $ffmpeg != no ]] && { enabled ffnvcodec ||
     ! disabled_any ffnvcodec autodetect || ! mpv_disabled cuda-hwaccel; } &&
     do_vcs "$SOURCE_REPO_FFNVCODEC" ffnvcodec; then
@@ -2299,9 +2252,9 @@ if [[ $uvg266 = y ]] &&
     do_checkIfExist
 fi
 
-_check=(vvenc/vvenc.h
-    libvvenc.{a,pc}
-    lib/cmake/vvenc/vvencConfig.cmake)
+_check=(libvvenc.{a,pc}
+    lib/cmake/vvenc/vvencConfig.cmake
+    vvenc/vvenc.h)
 if [[ $standalone = y || $vvenc = y ]]; then
     extracommands=(-DVVENC_LIBRARY_ONLY=OFF -DVVENC_INSTALL_FULLFEATURE_APP=ON)
     _check+=(bin-video/vvenc{,FF}app.exe)
@@ -2321,9 +2274,9 @@ else
 fi
 unset extracommands
 
-_check=(vvdec/vvdec.h
-    libvvdec.{a,pc}
-    lib/cmake/vvdec/vvdecConfig.cmake)
+_check=(libvvdec.{a,pc}
+    lib/cmake/vvdec/vvdecConfig.cmake
+    vvdec/vvdec.h)
 if [[ $standalone = y || $vvdec = y ]]; then
     extracommands=(-DVVDEC_LIBRARY_ONLY=OFF -DVVDEC_INSTALL_VVDECAPP=ON)
     _check+=(bin-video/vvdecapp.exe)
@@ -2366,7 +2319,7 @@ if [[ $ffmpeg != no ]] && enabled libxevd &&
     do_checkIfExist
 fi
 
-_check=(oapv/oapv.h liboapv.a oapv.pc)
+_check=(liboapv.a oapv.pc oapv/oapv.h)
 [[ $standalone = y ]] && _check+=(bin-video/oapv_app_{enc,dec}.exe)
 if [[ $ffmpeg != no ]] && enabled liboapv &&
     do_vcs "$SOURCE_REPO_OPENAPV"; then
@@ -2398,7 +2351,7 @@ if [[ $ffmpeg != no ]] && enabled avisynth &&
     do_checkIfExist
 fi
 
-_check=(zmq.h zmq_utils.h libzmq.{a,pc})
+_check=(libzmq.{a,pc} zmq.h zmq_utils.h)
 if [[ $ffmpeg != no ]] && enabled libzmq &&
     do_vcs "$SOURCE_REPO_LIBZMQ"; then
     do_pacman_remove zeromq
@@ -2426,7 +2379,7 @@ if { [[ $vlc = y ]] || { [[ $ffmpeg != no ]] && enabled_any vulkan libplacebo; }
 fi
 
 # FFmpeg's swscale SPIR-V backend checks for installed SPIRV-Headers.
-_check=(spirv/unified1/spirv.h "$LOCALDESTDIR/share/pkgconfig/SPIRV-Headers.pc")
+_check=("$LOCALDESTDIR/share/pkgconfig/SPIRV-Headers.pc" spirv/unified1/spirv.h)
 if [[ $ffmpeg != no ]] && enabled vulkan &&
     do_vcs "$SOURCE_REPO_SPIRV_HEADERS"; then
     do_uninstall include/spirv
@@ -2439,7 +2392,7 @@ if [[ $exitearly = EE5 ]]; then
     exit 0
 fi
 
-_check=(spirv_cross/spirv_cross_c.h spirv-cross-c-shared.pc)
+_check=(spirv-cross-c-shared.pc spirv_cross/spirv_cross_c.h)
 if { [[ $mpv != n ]] ||
      { [[ $ffmpeg != no ]] && enabled libplacebo; } } &&
     do_vcs "$SOURCE_REPO_SPIRV_CROSS"; then
@@ -2453,7 +2406,7 @@ if { [[ $mpv != n ]] ||
     do_checkIfExist
 fi
 
-_check=(shaderc/shaderc.h libshaderc_combined.a shaderc.pc bin/glslc.exe)
+_check=(libshaderc_combined.a shaderc.pc bin/glslc.exe shaderc/shaderc.h)
 if { [[ $mpv != n ]] ||
      { [[ $ffmpeg != no ]] && enabled_any vulkan libplacebo; } } &&
     do_vcs "$SOURCE_REPO_SHADERC"; then
@@ -2877,7 +2830,7 @@ if [[ $mpv != n ]] && pc_exists libavcodec libavformat libswscale libavfilter; t
         unset _ver
     fi
 
-    _check=(mujs.{h,pc} libmujs.a)
+    _check=(libmujs.a mujs.pc mujs.h)
     if ! mpv_disabled javascript &&
         do_vcs "$SOURCE_REPO_MUJS"; then
         do_patch "https://github.com/ccxvii/mujs/compare/master...1480c1:mujs:pkgconfig/prefix.patch" am
@@ -2982,7 +2935,7 @@ if [[ $cyanrip = y ]]; then
     do_pacman_install libcdio-paranoia jansson
     sed -ri 's;-R[^ ]*;;g' "$MINGW_PREFIX/lib/pkgconfig/libcdio.pc"
 
-    _check=(neon/ne_utils.h libneon.a neon.pc)
+    _check=(libneon.a neon.pc neon/ne_utils.h)
     if do_vcs "$SOURCE_REPO_NEON"; then
         do_patch "https://github.com/notroj/neon/pull/69.patch" am
         do_uninstall include/neon "${_check[@]}"
@@ -2992,7 +2945,7 @@ if [[ $cyanrip = y ]]; then
     fi
 
     _deps=(libneon.a libxml2.a)
-    _check=(musicbrainz5/mb5_c.h libmusicbrainz5{,cc}.{a,pc})
+    _check=(libmusicbrainz5{,cc}.{a,pc} musicbrainz5/mb5_c.h)
     if do_vcs "$SOURCE_REPO_LIBMUSICBRAINZ"; then
         do_patch "https://github.com/metabrainz/libmusicbrainz/compare/master...wiiaboo:libmusicbrainz:master.patch" am
         do_uninstall "${_check[@]}" include/musicbrainz5
