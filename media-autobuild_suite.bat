@@ -1786,8 +1786,7 @@ set "fstab=%instdir%\msys64\etc\fstab"
 if exist %fstab%. (
     findstr trunk %fstab% >nul 2>&1 || set "removefstab=yes"
     for /f "tokens=1 delims= " %%a in ('findstr trunk %fstab%') do if not [%%a]==[%instdir%\] set "removefstab=yes"
-    findstr local32 %fstab% >nul 2>&1 && set "removefstab=yes"
-    findstr clang32 %fstab% >nul 2>&1 && set "removefstab=yes"
+    findstr /c:" /mingw32 " /c:" /mingw64 " %fstab% >nul 2>&1 && set "removefstab=yes"
 ) else set removefstab=yes
 
 if not [%removefstab%]==[no] (
@@ -1802,8 +1801,6 @@ if not [%removefstab%]==[no] (
         echo.
         echo.%instdir%\ /trunk ntfs binary,posix=0,noacl,user 0 0
         echo.%instdir%\build\ /build ntfs binary,posix=0,noacl,user 0 0
-        echo.%instdir%\msys64\mingw32\ /mingw32 ntfs binary,posix=0,noacl,user 0 0
-        echo.%instdir%\msys64\mingw64\ /mingw64 ntfs binary,posix=0,noacl,user 0 0
         echo.%instdir%\msys64\ucrt64\ /ucrt64 ntfs binary,posix=0,noacl,user 0 0
         echo.%instdir%\msys64\clang64\ /clang64 ntfs binary,posix=0,noacl,user 0 0
         echo.%instdir%\local64\ /local64 ntfs binary,posix=0,noacl,user 0 0
@@ -1853,10 +1850,8 @@ if not exist %instdir%\msys64\usr\bin\make.exe (
     (
         echo.echo -ne "\033]0;install base system\007"
         echo.msysbasesystem="$(cat /etc/pac-base.pk | tr '\n\r' '  ')"
-        echo.[[ "$(uname)" = *6.1* ]] ^&^& nargs="-n 4"
-        echo.echo $msysbasesystem ^| xargs $nargs pacman -Sw --noconfirm --ask=20 --needed
-        echo.echo $msysbasesystem ^| xargs $nargs pacman -S --noconfirm --ask=20 --needed
-        echo.echo $msysbasesystem ^| xargs $nargs pacman -D --asexplicit
+        echo.for i in 1 2 3; do pacman -S --noconfirm --ask=20 --needed $msysbasesystem ^&^& break; done
+        echo.pacman -D --asexplicit $msysbasesystem
         echo.sleep ^3
         echo.exit
     )>%build%\pacman.sh
@@ -1922,11 +1917,13 @@ if defined needsupdate (
     powershell -noprofile -command "[datetimeoffset]::now.tounixtimeseconds()" > %instdir%\build\updated.log
 )
 
+set "corepkgs=bash pacman msys2-runtime"
+if exist "%build%\update_core" for /f "usebackq delims=" %%a in ("%build%\update_core") do set "corepkgs=%%a"
 if exist "%build%\update_core" (
     echo.-------------------------------------------------------------------------------
     echo.critical updates
     echo.-------------------------------------------------------------------------------
-    pacman -S --needed --noconfirm --ask=20 --asdeps bash pacman msys2-runtime
+    pacman -S --needed --noconfirm --ask=20 --asdeps %corepkgs%
     del "%build%\update_core"
 )
 
@@ -2164,9 +2161,7 @@ if %CC%==clang (
 )
 (
     echo.printf '\033]0;install 64-bit compiler\007'
-    echo.[[ "$(uname)" = *6.1* ]] ^&^& nargs="-n 4"
-    echo.sed 's/^^/%prefix%/g' /etc/pac-mingw.pk ^| xargs $nargs pacman -Sw --noconfirm --ask=20 --needed
-    echo.sed 's/^^/%prefix%/g' /etc/pac-mingw.pk ^| xargs $nargs pacman -S --noconfirm --ask=20 --needed
+    echo.for i in 1 2 3; do sed 's/^^/%prefix%/g' /etc/pac-mingw.pk ^| xargs pacman -S --noconfirm --ask=20 --needed ^&^& break; done
     echo.sleep 3
     echo.exit
 )>%build%\mingw.sh
