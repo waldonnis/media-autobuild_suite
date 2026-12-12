@@ -491,7 +491,7 @@ fi
 
 if enabled_any gnutls librtmp || [[ $rtmpdump = y || $curl = gnutls || $vlc = y ]]; then
     do_pacman_install nettle
-    grep_and_sed '__declspec(__dllimport__)' "$MINGW_PREFIX"/include/gmp.h \
+    grep_and_sed '__declspec\(__dllimport__\)' "$MINGW_PREFIX"/include/gmp.h \
         's|__declspec\(__dllimport__\)||g' "$MINGW_PREFIX"/include/gmp.h
     _check=(libgnutls.{,l}a gnutls.pc)
     _gnutls_ver=3.8.13
@@ -957,11 +957,7 @@ if [[ $ffmpeg != no || $sox != n ]]; then
         do_pacman_install twolame
         do_addOption --extra-cflags=-DLIBTWOLAME_STATIC
     fi
-    if enabled libmp3lame; then
-        do_pacman_install lame
-        grep_or_sed 'libmpg123' "$MINGW_PREFIX/lib/pkgconfig/lame.pc" \
-            '/^Libs:/i Requires.private: libmpg123'
-    fi
+    enabled libmp3lame && do_pacman_install lame
 fi
 
 _check=(libilbc.{a,pc} ilbc.h)
@@ -1158,20 +1154,17 @@ fi
 if [[ $standalone = y ]] && enabled libmp3lame; then
     _check=(bin-audio/lame.exe)
     if files_exist "${_check[@]}" &&
-        grep -q "LAME4.0" "$LOCALDESTDIR/bin-audio/lame.exe"; then
-        do_print_status "lame 4.0" "$green" "Up-to-date"
+        grep -q "LAME4.1" "$LOCALDESTDIR/bin-audio/lame.exe"; then
+        do_print_status "lame 4.1" "$green" "Up-to-date"
     elif do_wget_sf \
-            -h 3df5124d5ad3a98312ffd7ba6a9b36230e4f8a3e66d3ce0f425e336c32d216eb \
-            "lame/lame/4.0/lame-4.0.tar.gz"; then
+            -h 9e429838b6f7d222c1c8b13aba22adf51a3dbb5e85ef835a1a9dc3d17967bb11 \
+            "lame/lame/4.1/lame-4.1.tar.gz"; then
         do_uninstall include/lame libmp3lame.{,l}a "${_check[@]}"
         do_pacman_install mpg123
         _mingw_patches_lame="https://raw.githubusercontent.com/msys2/MINGW-packages/master/mingw-w64-lame"
-        do_patch "$_mingw_patches_lame/0005-no-gtk.all.patch"
-        do_patch "$_mingw_patches_lame/0006-dont-use-outdated-symbol-list.patch"
         do_patch "$_mingw_patches_lame/0008-skip-termcap.patch"
-        do_patch "$_mingw_patches_lame/0010-frontend-utf8-id3v2-setters.patch"
         do_autoreconf
-        do_separate_conf --enable-nasm
+        do_separate_conf
         do_make
         do_install frontend/lame.exe bin-audio/
         do_checkIfExist
@@ -2476,20 +2469,26 @@ if [[ $ffmpeg != no ]] && enabled librabbitmq &&
     do_checkIfExist
 fi
 
-# This static shim resolves vulkan-1.dll at runtime
-_check=(libvulkan-1.a vulkan.pc vulkan/vulkan.h share/vulkan/registry/vk.xml)
 if { [[ $vlc = y ]] || { [[ $ffmpeg != no ]] && enabled_any vulkan libplacebo; } ||
-     { [[ $mpv != n ]] && ! mpv_disabled_any vulkan libplacebo; } } &&
-    do_vcs "$SOURCE_REPO_VULKAN_SHIM"; then
-    do_git_submodule
-    # Remove the old static loader and its metadata
-    do_uninstall "${_check[@]}" libvulkan.a d3d{kmthk,ukmdt}.h \
-        include/{vulkan,vk_video} share/vulkan/registry \
-        lib/cmake/VulkanLoader share/cmake/VulkanHeaders
-    # Vulkan-Headers' named modules are disabled for ccache/clang-scan-deps.
-    do_cmakeinstall -DVULKAN_SHIM_IMPERSONATE=ON \
-        -DVULKAN_HEADERS_ENABLE_INSTALL=ON -DVULKAN_HEADERS_ENABLE_{MODULE,TESTS}=OFF
-    do_checkIfExist
+     { [[ $mpv != n ]] && ! mpv_disabled_any vulkan libplacebo; } }; then
+    _check=(share/vulkan/registry/vk.xml vulkan/vulkan.h)
+    if do_vcs "$SOURCE_REPO_VULKAN_HEADERS" Vulkan-Headers; then
+        do_uninstall include/{vulkan,vk_video} share/vulkan/registry share/cmake/VulkanHeaders
+        # Vulkan-Headers' named modules are disabled for ccache/clang-scan-deps.
+        do_cmakeinstall -DVULKAN_HEADERS_ENABLE_INSTALL=ON -DVULKAN_HEADERS_ENABLE_{MODULE,TESTS}=OFF
+        do_checkIfExist
+    fi
+
+    # This static shim resolves vulkan-1.dll at runtime
+    _check=(libvulkan-1.a vulkan.pc)
+    _deps=(share/vulkan/registry/vk.xml vulkan/vulkan.h)
+    if do_vcs "$SOURCE_REPO_VULKAN_SHIM" Vulkan-Shim-Loader; then
+        rm -rf Vulkan-Headers
+        cp -R "$LOCALBUILDDIR/Vulkan-Headers-git" Vulkan-Headers
+        do_uninstall "${_check[@]}" libvulkan.a d3d{kmthk,ukmdt}.h lib/cmake/VulkanLoader
+        do_cmakeinstall -DVULKAN_SHIM_IMPERSONATE=ON -DVULKAN_HEADERS_ENABLE_{INSTALL,MODULE,TESTS}=OFF
+        do_checkIfExist
+    fi
 fi
 
 # FFmpeg's swscale SPIR-V backend checks for installed SPIRV-Headers.
@@ -2727,7 +2726,7 @@ if [[ $ffmpeg != no ]]; then
 
         if enabled gmp; then
             do_pacman_install gmp
-            grep_and_sed '__declspec(__dllimport__)' "$MINGW_PREFIX"/include/gmp.h \
+            grep_and_sed '__declspec\(__dllimport__\)' "$MINGW_PREFIX"/include/gmp.h \
                 's|__declspec\(__dllimport__\)||g' "$MINGW_PREFIX"/include/gmp.h
         fi
 
